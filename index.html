@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="sv">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Space Blaster Extreme – HTML Game</title>
+<style>
+  body{margin:0;background:#050914;color:#fff;font-family:Arial;overflow:hidden}
+  #ui{position:fixed;top:10px;left:10px;z-index:10;font-size:18px}
+  #ui div{margin-bottom:6px}
+  button{margin-top:4px;padding:6px 12px;font-size:16px;cursor:pointer}
+  canvas{display:block}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div>Poäng: <span id="score">0</span></div>
+  <div>Liv: <span id="lives">3</span></div>
+  <div>Power-ups: <span id="power">0</span></div>
+  <button id="startBtn">Starta spel</button>
+</div>
+<canvas id="game"></canvas>
+<script>
+const canvas=document.getElementById('game');
+const ctx=canvas.getContext('2d');
+const startBtn=document.getElementById('startBtn');
+const scoreEl=document.getElementById('score');
+const livesEl=document.getElementById('lives');
+const powerEl=document.getElementById('power');
+let W,H;
+function resize(){W=canvas.width=window.innerWidth;H=canvas.height=window.innerHeight;}resize();window.onresize=resize;
+
+let running=false;let score=0;let lives=3;let powerups=0;
+let player,bullets=[],enemies=[],explosions=[],powerBoosts=[];
+
+function reset(){
+  score=0;lives=3;powerups=0;
+  bullets=[];enemies=[];explosions=[];powerBoosts=[];
+  player={x:W/2,y:H-80,w:50,h:20,speed:380,cd:0,power:false};
+  scoreEl.textContent=score;livesEl.textContent=lives;powerEl.textContent=powerups;
+}
+
+function spawnEnemy(){
+  enemies.push({x:Math.random()*W,y:-50,w:40,h:30,vy:80+Math.random()*120,hp:2});
+}
+
+function spawnPower(){
+  powerBoosts.push({x:Math.random()*W,y:-30,r:15,vy:100});
+}
+
+function shoot(){
+  if(player.cd<=0){
+    let bulletsToShoot = player.power ? 3 : 1;
+    for(let i=0;i<bulletsToShoot;i++){
+      let offset = (i-1)*(player.power?15:0);
+      bullets.push({x:player.x+offset,y:player.y-20,vy:-500});
+    }
+    player.cd=0.25;
+  }
+}
+
+const keys={};
+window.addEventListener('keydown',e=>{keys[e.key]=true;if(e.key===' ') shoot();});
+window.addEventListener('keyup',e=>{keys[e.key]=false});
+
+function update(dt){
+  if(keys['ArrowLeft']||keys['a']) player.x-=player.speed*dt;
+  if(keys['ArrowRight']||keys['d']) player.x+=player.speed*dt;
+  player.x=Math.max(30,Math.min(W-30,player.x));
+  player.cd=Math.max(0,player.cd-dt);
+
+  if(Math.random()<0.02) spawnEnemy();
+  if(Math.random()<0.005) spawnPower();
+
+  for(let b of bullets) b.y+=b.vy*dt;
+  bullets=bullets.filter(b=>b.y>-50);
+
+  for(let e of enemies) e.y+=e.vy*dt;
+  enemies=enemies.filter(e=>e.y<H+60);
+
+  for(let p of powerBoosts) p.y+=p.vy*dt;
+  powerBoosts=powerBoosts.filter(p=>p.y<H+20);
+
+  // collisions
+  for(let i=enemies.length-1;i>=0;i--){
+    const e=enemies[i];
+    for(let j=bullets.length-1;j>=0;j--){
+      const b=bullets[j];
+      if(Math.abs(b.x-e.x)<30 && Math.abs(b.y-e.y)<30){
+        bullets.splice(j,1); e.hp--;
+        if(e.hp<=0){ explosions.push({x:e.x,y:e.y,t:0}); enemies.splice(i,1); score+=10; scoreEl.textContent=score; }
+        break;
+      }
+    }
+    if(Math.abs(e.x-player.x)<40 && Math.abs(e.y-player.y)<40){
+      explosions.push({x:player.x,y:player.y,t:0}); enemies.splice(i,1); lives--; livesEl.textContent=lives;
+      if(lives<=0) endGame();
+    }
+  }
+
+  for(let i=powerBoosts.length-1;i>=0;i--){
+    const p=powerBoosts[i];
+    if(Math.abs(p.x-player.x)<30 && Math.abs(p.y-player.y)<30){
+      powerups++; powerEl.textContent=powerups; powerBoosts.splice(i,1); player.power=true;
+      setTimeout(()=>player.power=false,5000);
+    }
+  }
+
+  for(let ex of explosions) ex.t+=dt;
+  explosions=explosions.filter(e=>e.t<0.6);
+}
+
+function endGame(){running=false;ctx.fillStyle='rgba(0,0,0,0.6)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.font='50px Arial';ctx.textAlign='center';ctx.fillText('Spelet Slut',W/2,H/2);}
+
+function render(){
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle='#0a0f1e';ctx.fillRect(0,0,W,H);
+  ctx.fillStyle='rgba(255,255,255,0.2)';for(let i=0;i<80;i++)ctx.fillRect((i*97)%W,(i*53)%H,2,2);
+
+  ctx.fillStyle=player.power?'#ffeb3b':'#4dd0e1';ctx.fillRect(player.x-player.w/2,player.y-player.h/2,player.w,player.h);
+
+  ctx.fillStyle='#fdd835';for(let b of bullets)ctx.fillRect(b.x-3,b.y-12,6,12);
+  ctx.fillStyle='#ef5350';for(let e of enemies)ctx.fillRect(e.x-e.w/2,e.y-e.h/2,e.w,e.h);
+  ctx.fillStyle='#4caf50';for(let p of powerBoosts)ctx.beginPath(),ctx.arc(p.x,p.y,p.r,0,Math.PI*2),ctx.fill();
+
+  for(let ex of explosions){ctx.beginPath();ctx.arc(ex.x,ex.y,ex.t*80,0,Math.PI*2);ctx.fillStyle='rgba(255,180,0,'+(1-ex.t)+')';ctx.fill();}
+}
+
+let last=0;
+function loop(t){const dt=Math.min(0.033,(t-last)/1000);last=t;if(running){update(dt);render();requestAnimationFrame(loop);}else render();}
+
+startBtn.onclick=()=>{reset();running=true;last=performance.now();requestAnimationFrame(loop);};
+reset();render();
+</script>
+</body>
+</html>
